@@ -8,6 +8,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.io.files.Path as KxPath
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -26,6 +27,7 @@ import one.wabbit.exec.ExecResult
 import one.wabbit.exec.ExecSpec
 import one.wabbit.exec.ExitPolicy
 import one.wabbit.exec.ShutdownPolicy
+import one.wabbit.exec.TextEncoding
 
 /**
  * Typed cloc wrapper.
@@ -48,6 +50,8 @@ import one.wabbit.exec.ShutdownPolicy
  *  - CountRequest.extraOptions: pass-through args for anything not modeled.
  */
 object Cloc {
+    private fun Config.textEncoding(): TextEncoding = TextEncoding.Named(charset.name())
+
 
     // ---------------- Model --------------------------------------------------------------------
 
@@ -185,7 +189,7 @@ object Cloc {
     private fun probeSpec(config: Config): ExecSpec =
         ExecSpec(
             argv = listOf(config.executable, "--version"),
-            cwd = config.cwd,
+            cwd = config.cwd?.let { KxPath(it.toString()) },
             env = config.env,
             stdin = ExecSpec.Input.None,
             stdout =
@@ -211,7 +215,7 @@ object Cloc {
         )
 
     private fun mapProbeExecException(e: ExecException, config: Config): Probe {
-        val stderr = e.error.captures?.stderr?.text(config.charset, trimLineEndings = false)
+        val stderr = e.error.captures?.stderr?.text(config.textEncoding(), trimLineEndings = false)
         return when (e.error) {
             is ExecError.SpawnFailed ->
                 Probe(installed = false, error = e.error, stderr = stderr)
@@ -225,8 +229,8 @@ object Cloc {
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ): Probe = try {
         val r = Exec.exec(probeSpec(config), ioDispatcher = ioDispatcher)
-        val ver = r.stdout?.text(config.charset)?.trim()?.ifBlank { null }
-        val err = r.stderr?.text(config.charset, trimLineEndings = false)
+        val ver = r.stdout?.text(config.textEncoding())?.trim()?.ifBlank { null }
+        val err = r.stderr?.text(config.textEncoding(), trimLineEndings = false)
         Probe(installed = true, version = ver, error = null, stderr = err)
     } catch (e: ExecException) {
         mapProbeExecException(e, config)
@@ -234,8 +238,8 @@ object Cloc {
 
     fun probeBlocking(config: Config = Config()): Probe = try {
         val r = Exec.execBlocking(probeSpec(config))
-        val ver = r.stdout?.text(config.charset)?.trim()?.ifBlank { null }
-        val err = r.stderr?.text(config.charset, trimLineEndings = false)
+        val ver = r.stdout?.text(config.textEncoding())?.trim()?.ifBlank { null }
+        val err = r.stderr?.text(config.textEncoding(), trimLineEndings = false)
         Probe(installed = true, version = ver, error = null, stderr = err)
     } catch (e: ExecException) {
         mapProbeExecException(e, config)
@@ -250,8 +254,8 @@ object Cloc {
                 throw mapExecException(e, config)
             }
 
-        val stdout = r.stdout?.text(config.charset, trimLineEndings = false) ?: ""
-        val stderr = r.stderr?.text(config.charset, trimLineEndings = false)
+        val stdout = r.stdout?.text(config.textEncoding(), trimLineEndings = false) ?: ""
+        val stderr = r.stderr?.text(config.textEncoding(), trimLineEndings = false)
         return parseReport(stdout, stderr, r, config)
     }
 
@@ -268,8 +272,8 @@ object Cloc {
                 throw mapExecException(e, config)
             }
 
-        val stdout = r.stdout?.text(config.charset, trimLineEndings = false) ?: ""
-        val stderr = r.stderr?.text(config.charset, trimLineEndings = false)
+        val stdout = r.stdout?.text(config.textEncoding(), trimLineEndings = false) ?: ""
+        val stderr = r.stderr?.text(config.textEncoding(), trimLineEndings = false)
         return parseReport(stdout, stderr, r, config)
     }
 
@@ -292,7 +296,7 @@ object Cloc {
             val spec =
                 ExecSpec(
                     argv = argv,
-                    cwd = config.cwd,
+                    cwd = config.cwd?.let { KxPath(it.toString()) },
                     env = config.env,
                     stdin = ExecSpec.Input.None,
                     stdout = ExecSpec.StdoutSpec.Discard,
@@ -359,14 +363,14 @@ object Cloc {
         }
 
         val body = request.includePaths.joinToString(separator = "\n", postfix = "\n")
-        val stdin = ExecSpec.Input.Text(body, config.charset)
+        val stdin = ExecSpec.Input.Text(body, config.textEncoding())
         opts += "--list-file=-"
 
         val argv = listOf(config.executable) + opts
 
         return ExecSpec(
             argv = argv,
-            cwd = config.cwd,
+            cwd = config.cwd?.let { KxPath(it.toString()) },
             env = config.env,
             stdin = stdin,
             stdout =
