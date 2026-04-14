@@ -10,5 +10,6 @@ Add repo-specific instructions above or below the managed facts block. Keep manu
 - Canonical repo target: `kotlin-cli-cloc`. Useful entrypoints: `dev project show kotlin-cli-cloc`, `dev build kotlin-cli-cloc`, `dev check kotlin-cli-cloc`.
 - Setup-managed files are regenerated with `dev setup kotlin-cli-cloc`; avoid hand-editing stamped generated files.
 - Sanctioned override files in this repo: `build.extra.gradle.kts`, `settings.local.gradle.kts`.
+- Review `kotlin-conventions.md` before editing Kotlin code in this repo.
 - Configured project types: `kotlin/jvm`. Docs: `dokka`.
 <!-- END app-wabbit-dev managed facts -->
